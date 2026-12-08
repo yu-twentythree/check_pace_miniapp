@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Калькулятор для бегунов</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        background: linear-gradient(160deg, #1a2a3a, #2d4a3e);
+        min-height: 100vh;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 20px;
+        padding-top: max(20px, env(safe-area-inset-top));
+    }
+
+    .card {
+        background: #ffffff;
+        border-radius: 16px;
+        box-shadow: 0 20px 60px rgba(0,0,0,.35);
+        padding: 32px;
+        width: 100%;
+        max-width: 420px;
+    }
+
+    h1 {
+        text-align: center;
+        color: #1a2a3a;
+        font-size: 26px;
+        margin-bottom: 6px;
+    }
+
+    .subtitle {
+        text-align: center;
+        color: #8896a5;
+        font-size: 14px;
+        margin-bottom: 24px;
+    }
+
+    .field { margin-bottom: 20px; }
+
+    label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #33414e;
+        margin-bottom: 6px;
+    }
+
+    .pair {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+    }
+
+    .pair .input-wrap { flex: 1; position: relative; }
+
+    input {
+        width: 100%;
+        padding: 12px 14px;
+        font-size: 17px;
+        border: 2px solid #dde3ea;
+        border-radius: 10px;
+        outline: none;
+        transition: border-color .2s;
+    }
+
+    input:focus { border-color: #2d8f6f; }
+
+    input:disabled {
+        background: #eaf6f0;
+        color: #1d7a5a;
+        font-weight: 700;
+        border-color: #bfe3d4;
+    }
+
+    input.invalid { border-color: #e05a4e; }
+
+    /* прячем стрелочки, чтобы на компьютере вид совпадал с телефоном */
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+    input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+    .unit {
+        position: absolute;
+        right: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 14px;
+        color: #97a3b0;
+        pointer-events: none;
+    }
+
+    .input-wrap input { padding-right: 44px; }
+
+    .hint { font-size: 12px; color: #97a3b0; margin-top: 4px; }
+
+    .message {
+        text-align: center;
+        font-size: 14px;
+        min-height: 20px;
+        margin-top: 14px;
+        color: #e05a4e;
+    }
+
+    .message.ok { color: #1d7a5a; }
+
+    .clear-btn {
+        display: block;
+        width: 100%;
+        margin-top: 16px;
+        padding: 11px;
+        font-size: 15px;
+        border: none;
+        border-radius: 10px;
+        background: #eef1f4;
+        color: #33414e;
+        cursor: pointer;
+        transition: background .2s;
+    }
+
+    .clear-btn:hover { background: #e0e5ea; }
+</style>
+</head>
+<body>
+
+<div class="card">
+    <h1>🏃 Калькулятор для бегунов</h1>
+    <p class="subtitle">Заполните любые два показателя — третий посчитается сам</p>
+
+    <div class="field">
+        <label>Дистанция</label>
+        <div class="pair">
+            <div class="input-wrap">
+                <input type="number" id="dist-km" inputmode="decimal" min="0" step="1" placeholder="0">
+                <span class="unit">км</span>
+            </div>
+            <div class="input-wrap">
+                <input type="number" id="dist-m" inputmode="numeric" min="0" step="1" placeholder="0">
+                <span class="unit">м</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="field">
+        <label>Длительность</label>
+        <div class="pair">
+            <div class="input-wrap">
+                <input type="number" id="dur-min" inputmode="numeric" min="0" step="1" placeholder="0">
+                <span class="unit">мин</span>
+            </div>
+            <div class="input-wrap">
+                <input type="number" id="dur-sec" inputmode="numeric" min="0" max="59" step="1" placeholder="0">
+                <span class="unit">сек</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="field">
+        <label>Темп</label>
+        <div class="pair">
+            <div class="input-wrap">
+                <input type="number" id="pace-min" inputmode="numeric" min="0" step="1" placeholder="0">
+                <span class="unit">мин</span>
+            </div>
+            <div class="input-wrap">
+                <input type="number" id="pace-sec" inputmode="numeric" min="0" max="59" step="1" placeholder="0">
+                <span class="unit">сек/км</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="message" id="message"></div>
+
+    <button class="clear-btn" onclick="clearAll()">Очистить</button>
+</div>
+
+<script>
+    const el = id => document.getElementById(id);
+
+    const distanceInputs = [el('dist-km'), el('dist-m')];
+    const durationInputs = [el('dur-min'), el('dur-sec')];
+    const paceInputs     = [el('pace-min'), el('pace-sec')];
+    const allGroups      = [distanceInputs, durationInputs, paceInputs];
+    const messageEl      = el('message');
+
+    // --- разбор значений ---
+
+    function parseDistance() {
+        let km = 0, m = 0, touched = false;
+        const kmVal = distanceInputs[0].value.trim();
+        const mVal  = distanceInputs[1].value.trim();
+        if (kmVal !== '') { const n = parseFloat(kmVal); if (isNaN(n) || n < 0) throw { input: distanceInputs[0] }; km = n; touched = true; }
+        if (mVal  !== '') { const n = parseFloat(mVal);  if (isNaN(n) || n < 0) throw { input: distanceInputs[1] }; m  = n; touched = true; }
+        return touched ? km + m / 1000 : null;
+    }
+
+    function parseDuration() {
+        let sec = 0, touched = false;
+        const min = durationInputs[0].value.trim();
+        const s   = durationInputs[1].value.trim();
+        if (min !== '') { const n = parseFloat(min); if (isNaN(n) || n < 0) throw { input: durationInputs[0] }; sec += n * 60; touched = true; }
+        if (s   !== '') { const n = parseFloat(s);   if (isNaN(n) || n < 0) throw { input: durationInputs[1] }; sec += n;      touched = true; }
+        return touched ? sec : null;
+    }
+
+    function parsePace() {
+        let sec = 0, touched = false;
+        const min = paceInputs[0].value.trim();
+        const s   = paceInputs[1].value.trim();
+        if (min !== '') { const n = parseFloat(min); if (isNaN(n) || n < 0) throw { input: paceInputs[0] }; sec += n * 60; touched = true; }
+        if (s   !== '') { const n = parseFloat(s);   if (isNaN(n) || n < 0) throw { input: paceInputs[1] }; sec += n;      touched = true; }
+        return touched ? sec : null;
+    }
+
+    // --- вывод значений в поля ---
+
+    function splitTime(totalSec) {
+        const s = Math.round(totalSec);
+        const min = Math.floor(s / 60);
+        return [min, s - min * 60];
+    }
+
+    function fillDistance(km) {
+        const k = Math.floor(km);
+        const m = Math.round((km - k) * 1000);
+        setComputed(distanceInputs, [String(k), String(m)]);
+    }
+
+    function fillTime(inputs, totalSec) {
+        const [min, s] = splitTime(totalSec);
+        setComputed(inputs, [String(min), String(s)]);
+    }
+
+    function setComputed(inputs, values) {
+        inputs.forEach((input, i) => {
+            input.value = values[i];
+            input.disabled = true;
+            input.classList.remove('invalid');
+        });
+    }
+
+    function clearComputed() {
+        // очищаем только заблокированные (посчитанные) поля,
+        // те, что вводит пользователь, не трогаем
+        allGroups.flat().forEach(inp => {
+            if (inp.disabled) {
+                inp.disabled = false;
+                inp.value = '';
+            }
+        });
+    }
+
+    function resetGroup(...groups) {
+        groups.forEach(inputs => inputs.forEach(inp => {
+            inp.disabled = false;
+            inp.classList.remove('invalid');
+        }));
+    }
+
+    function showError(text) {
+        messageEl.textContent = text;
+        messageEl.classList.remove('ok');
+    }
+
+    // --- основной расчёт ---
+
+    function calculate() {
+        messageEl.textContent = '';
+        resetGroup(distanceInputs, durationInputs, paceInputs);
+
+        let dist, dur, pace;
+        try {
+            dist = parseDistance();
+            dur  = parseDuration();
+            pace = parsePace();
+        } catch (e) {
+            e.input.classList.add('invalid');
+            showError('Проверьте значения — допускаются только числа от нуля и больше');
+            return;
+        }
+
+        const filled = [dist, dur, pace].filter(v => v !== null).length;
+        if (filled < 2) return;
+
+        if (filled === 3) {
+            showError('Заполните только два показателя — очистите одно из полей');
+            return;
+        }
+
+        if (dist !== null && dur !== null) {                    // нужен темп
+            if (dist <= 0 || dur <= 0) { showError('Значения должны быть больше нуля'); return; }
+            fillTime(paceInputs, dur / dist);
+            messageEl.textContent = 'Темп рассчитан ✅';
+            messageEl.classList.add('ok');
+        } else if (dist !== null && pace !== null) {            // нужна длительность
+            if (dist <= 0 || pace <= 0) { showError('Значения должны быть больше нуля'); return; }
+            fillTime(durationInputs, pace * dist);
+            messageEl.textContent = 'Длительность рассчитана ✅';
+            messageEl.classList.add('ok');
+        } else if (dur !== null && pace !== null) {             // нужна дистанция
+            if (dur <= 0 || pace <= 0) { showError('Значения должны быть больше нуля'); return; }
+            fillDistance(dur / pace);
+            messageEl.textContent = 'Дистанция рассчитана ✅';
+            messageEl.classList.add('ok');
+        }
+    }
+
+    // --- обработка ввода с задержкой ---
+
+    let timer = null;
+
+    function onInput() {
+        // при каждом новом вводе сначала убираем старый результат,
+        // чтобы он не мешал продолжать набор
+        clearComputed();
+        messageEl.textContent = '';
+        messageEl.classList.remove('ok');
+
+        // считаем только когда ввод приостановился
+        clearTimeout(timer);
+        timer = setTimeout(calculate, 700);
+    }
+
+    function clearAll() {
+        clearTimeout(timer);
+        allGroups.flat().forEach(inp => {
+            inp.value = '';
+            inp.disabled = false;
+            inp.classList.remove('invalid');
+        });
+        messageEl.textContent = '';
+        messageEl.classList.remove('ok');
+    }
+
+    allGroups.flat().forEach(inp => inp.addEventListener('input', onInput));
+</script>
+
+</body>
+</html>
